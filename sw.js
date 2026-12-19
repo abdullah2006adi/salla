@@ -1,6 +1,6 @@
 // سلّة الأسئلة: يجعل اللعبة قابلة للتثبيت ويعمل دون إنترنت بعد أول فتح.
 // يجلب من الشبكة أولًا كي تصل التحديثات، ويرجع للنسخة المحفوظة عند انقطاع الاتصال.
-const CACHE = 'salla-v1';
+const CACHE = 'salla-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './favicon.ico',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/icon-180.png'];
 self.addEventListener('install', e => {

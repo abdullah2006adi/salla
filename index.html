@@ -369,6 +369,7 @@ function rstate(b){const a=RA;b.rx=b.px+(b.x-b.px)*a;b.ry=b.py+(b.y-b.py)*a;b.rz
 function randomTurn(b){const u1=Math.random(),u2=Math.random()*TAU,u3=Math.random()*TAU,a=Math.sqrt(1-u1),c=Math.sqrt(u1);b.qw=a*Math.sin(u2);b.qx=a*Math.cos(u2);b.qy=c*Math.sin(u3);b.qz=c*Math.cos(u3)}
 function postBall(b,dt){
   if(b.state!=='drag'){const k=Math.exp(-dt*14);b.offX*=k;b.offY*=k}
+  if(b.state==='leave'){b.alpha-=dt*6;b.dropY+=dt*120;if(b.alpha<=0){b.alpha=0;b.dead=true}return}   // an unused ball fades away while the answer is shown
   if(b.state==='drop'){   // a new ball drops onto its spot with a small bounce, like the original
     b.alpha=Math.min(1,b.alpha+dt*9);b.dropV+=6200*dt;b.dropY+=b.dropV*dt;
     if(b.dropY>=0){b.dropY=0;b.landed=true;if(b.dropV>260){if(b.dropV>600)SFX.floor(b.dropV/5600);b.dropV=-b.dropV*0.36}else{b.dropV=0;b.state='ready'}}}
@@ -411,7 +412,7 @@ function onHoop(b,i){
   h.netT=game.t;h.netAmp=1;h.netShift=clamp((b.x-h.x)*0.4,-80,80);
   if(game.state!=='play'||quiz.phase!=='ask'||b.qid!==quiz.qid)return;
   const ok=i===quiz.correct,swish=!b.rim&&!b.board;
-  quiz.phase='feedback';quiz.fbT=game.t;quiz.chosen=i;
+  quiz.phase='feedback';quiz.fbT=game.t;quiz.chosen=i;clearReady();
   if(ok){
     quiz.score++;quiz.streak++;h.glow=1;h.glowCol='#3dff8f';h.mark='✓';h.markT=game.t;quiz.fbDur=1.7;
     const hx=h.sx+h.dx,hy=h.dy;fxText('+1',hx,488+hy,{size:60,stroke:'rgba(10,30,20,0.9)',rise:52,max:1,hold:0.5});
@@ -439,8 +440,9 @@ let lastX=null;
 function placeReady(b,sx){const w=unproj(844.3+sx,LAUNCH_SY,ZC_L);b.x=w.x;b.y=w.y;b.z=w.z;b.vx=b.vy=b.vz=0;savePrev(b)}
 function spawnReady(first){const b=new Ball();b.state='drop';let x=first?0:(Math.random()<0.35?rnd(-30,30):rnd(110,250)*(Math.random()<0.5?-1:1));if(lastX!==null&&Math.abs(x-lastX)<60)x=clamp(-x*0.9+rnd(-25,25),-250,250);lastX=x;
   placeReady(b,x);b.dropY=-140;b.dropV=380;b.landed=false;b.alpha=0;b.resolved=true;randomTurn(b);savePrev(b);game.balls.push(b);game.ready=b}
+function clearReady(){const r=game.ready;if(r&&r.state!=='flight'){r.state='leave';r.resolved=true;if(ptr.active)ptr.active=false}game.ready=null;game.spawnAt=-1}
 const readyScreen=b=>{const p=proj(b.x,b.y,b.z);p.y+=b.dropY;return p};
-const canThrow=()=>game.state==='play'&&quiz.phase==='ask'&&game.ready&&(game.ready.state==='ready'||game.ready.state==='drag'||(game.ready.state==='drop'&&game.ready.landed));
+const canThrow=()=>game.state==='play'&&quiz.phase==='ask'&&game.ready&&(game.ready.state==='ready'||game.ready.state==='drag'||game.ready.state==='drop');
 // flick speed -> shot strength. Speed is measured in screen-heights per second, so a finger on a phone and a mouse
 // on a computer feel the same. A medium flick (about 1.8 to 2.9 screen-heights per second) is a perfect shot.
 function powerOf(speed){const v=Math.max(speed/FH,0.05),u=Math.log(v/2.3),d=Math.max(0,Math.abs(u)-0.24);return clamp(u<0?1-0.55*d:1+0.7*d,0.5,1.8)}
@@ -470,9 +472,9 @@ function doThrow(dirX,dirY,speed){
 
 function update(dt){
   game.rt+=dt;if(game.state==='paused')return;game.t+=dt;
-  if(game.state==='countdown'){game.cdT+=dt;const n=Math.floor(game.cdT/0.8);if(n!==game.cdN&&n<3){game.cdN=n;SFX.count()}if(game.cdT>=2.4){game.state='play';game.goT=game.t;SFX.go();nextQuestion();quiz.showT=game.t+0.35;lastX=null;spawnReady(true)}}
-  if(game.state==='play'&&game.spawnAt>0&&game.t>=game.spawnAt){game.spawnAt=-1;if(!game.ready)spawnReady()}
+  if(game.state==='countdown'){game.cdT+=dt;const n=Math.floor(game.cdT/0.8);if(n!==game.cdN&&n<3){game.cdN=n;SFX.count()}if(game.cdT>=2.4){game.state='play';game.goT=game.t;SFX.go();lastX=null;nextQuestion();quiz.showT=game.t+0.35}}
   if(game.state==='play'&&quiz.phase==='feedback'&&game.t-quiz.fbT>quiz.fbDur)nextQuestion();
+  if(game.state==='play'&&quiz.phase==='ask'&&!game.ready&&game.t>=game.spawnAt){game.spawnAt=-1;spawnReady(!game.firstThrowDone)}
   if(quiz.phase!=='ask'&&ptr.active){ptr.active=false;if(game.ready&&game.ready.state==='drag')game.ready.state='ready'}
   updateHoops(dt);
   LAST_DT=dt;ACC+=dt;let n=0;
@@ -795,7 +797,7 @@ cv.addEventListener('pointerdown',e=>{
   if((st==='play'||st==='countdown')&&Math.hypot(p.x-1638,p.y-48)<46){SFX.click();game.prevState=st;game.state='paused';ptr.active=false;return}
   if(!canThrow())return;
   const rb=game.ready,rp=readyScreen(rb);
-  if(Math.hypot(p.x-rp.x,p.y-rp.y)<RB*rp.s*1.9||p.y>rp.y-RB*rp.s*1.3){
+  if(Math.hypot(p.x-rp.x,p.y-rp.y)<RB*rp.s*1.9||p.y>Math.min(rp.y-RB*rp.s*1.3,600)){
     const t0=e.timeStamp||performance.now();ptr.id=e.pointerId;ptr.active=true;ptr.sx=p.x;ptr.sy=p.y;ptr.t0=t0;ptr.hist=[{x:p.x,y:p.y,t:t0}];
     const b=game.ready;b.state='drag';b.landed=true;b.alpha=1;b.wx=b.wy=b.wz=0;savePrev(b);
     try{cv.setPointerCapture(e.pointerId)}catch(_){}}
@@ -814,7 +816,7 @@ function release(e,cancel){
   const lastP=h[h.length-1];let i=h.length-1;while(i>0&&lastP.t-h[i-1].t<=90)i--;
   const first=h[Math.max(0,i-1)],dtm=Math.max((lastP.t-first.t)/1000,0.016),vx=(lastP.x-first.x)/dtm,vy=(lastP.y-first.y)/dtm,tx=lastP.x-ptr.sx,ty=lastP.y-ptr.sy;
   const l1=Math.hypot(tx,ty),dur=Math.max((tUp-ptr.t0)/1000,0.03),vTot=l1/dur;let l2=Math.hypot(vx,vy);if(tUp-lastP.t>140)l2=Math.min(l2,vTot);
-  if(ty>-40||l1<1||(vy>-300&&ty/dur>-300)){back();return}if(l2<1)l2=vTot;
+  if(ty>-40||l1<1){back();return}if(l2<1)l2=vTot;
   let dx=tx/l1*0.5+vx/l2*0.5,dy=ty/l1*0.5+vy/l2*0.5;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;if(dy>-0.3){back();return}
   doThrow(dx,dy,Math.max(l2,vTot));
 }
